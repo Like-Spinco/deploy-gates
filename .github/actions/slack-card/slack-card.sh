@@ -132,7 +132,7 @@ for s in "${stages[@]}"; do
     esac
   fi
   if [ "$s" = Report ]; then
-    name="Release page${release_version:+ $release_version}"
+    name="Release page${release_version:+ ($release_version)}"
     case "$report_state" in
       running) mark="🔄" ;;
       success) mark="✅"; t=$(took Report); name+="${t:+ in $t}" ;;
