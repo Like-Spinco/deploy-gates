@@ -3,7 +3,7 @@
 #   states: start, running:<Stage>, waiting:<Stage>, done, failed:<Stage>, cancelled
 # Env: SLACK_TOKEN, SLACK_CHANNEL, SLACK_TS, SLACK_META (JSON: app, environment, stages, sha, subject, author, actor, run_url, started,
 #   actor_email, pr_author, pr_email), APPROVE_URL, JOB_URL (the current stage), LINKS (JSON: stage -> URL), TIMES (JSON: stage -> seconds),
-#   NOTE (context line), APPROVERS (Slack mentions on waiting), GH_TOKEN (reads deploy-gates).
+#   RELEASE_VERSION (Like_X.Y.Z), REPORT_STATE (running, success, failure, skipped), NOTE (context line), APPROVERS (Slack mentions on waiting), GH_TOKEN (reads deploy-gates).
 # Writes ts= on a post. Slack trouble never fails a deploy: every error is a warning.
 set -uo pipefail
 
@@ -50,10 +50,17 @@ app=$(meta app) env=$(meta environment) sha=$(meta sha) run_url=$(meta run_url)
 subject=$(esc "$(meta subject)") author=$(esc "$(meta author)") actor=$(esc "$(meta actor)")
 read -ra stages <<<"$(meta stages)"
 [ ${#stages[@]} -gt 0 ] || stages=(Deploy)
+release_version=$(esc "${RELEASE_VERSION:-}")
+report_state=${REPORT_STATE:-}
+has_report=false
+for stage in "${stages[@]}"; do
+  [ "$stage" = Report ] && has_report=true
+done
 
 current="" icon="" header=""
 case "$state" in
   start) current=${stages[0]} icon="🔄" header="🚀 Deploying" ;;
+  running:Report) current=Report icon="🔄" header="📝 Updating release page" ;;
   running:Switch) current=Switch icon="🔄" header="🔀 Switching traffic" ;;
   running:*) current=${state#running:} icon="🔄" header="🚀 Deploying" ;;
   waiting:*) current=${state#waiting:} icon="⏳" header="⏳ Waiting for approval" ;;
@@ -124,6 +131,22 @@ for s in "${stages[@]}"; do
       *) name="$s${t:+ · $t}" ;;
     esac
   fi
+  if [ "$s" = Report ]; then
+    name="Release page${release_version:+ $release_version}"
+    case "$report_state" in
+      running) mark="🔄" ;;
+      success) mark="✅"; t=$(took Report); name+="${t:+ in $t}" ;;
+      failure) mark="⚠️"; name+=" (report failed)" ;;
+      skipped) mark="⚪"; name+=" (skipped)" ;;
+      *)
+        # An earlier deployment failure must not mark a report as completed.
+        mark="▫️"
+        if [ "$state" = "done" ] || [ "$state" = cancelled ]; then
+          mark="⚪"; name+=" (not run)"
+        fi ;;
+    esac
+    [ "$mark" = "▫️" ] || url=${url:-$run_url}
+  fi
   if [ "$state" = "waiting:$s" ] && [ -n "${APPROVE_URL:-}" ]; then
     label="*<$APPROVE_URL|Approve>*"
   elif [ -n "$url" ]; then
@@ -184,6 +207,15 @@ case "$state" in
   failed:*) note="🔴 $release failed at ${state#failed:}: <${JOB_URL:-$run_url}|View in GitHub Actions>" ;;
   *) exit 0 ;;
 esac
+if [ "$has_report" = true ]; then
+  if [ -n "$release_version" ]; then
+    note+=" · release page \`$release_version\`"
+  fi
+  case "$report_state" in
+    failure) note+=" · release page report failed" ;;
+    skipped) note+=" · release page report skipped" ;;
+  esac
+fi
 [ -n "${SLACK_TS:-}" ] || exit 0
 
 who=$(mention "$(meta actor_email)" "$(meta actor)")

@@ -65,6 +65,12 @@ list the channel members) and must be invited to the channel.
   `Built in 4m 28s`, `Deployed in 1m 59s`, `Switched in 9s`; several objects are merged.
 - The done card names the time from approval to live, the done reply repeats it with the switch
   or deploy time, and the waiting reply says how long after the start the release was ready.
+- Append `Report` to `stages` only when release page reporting is enabled. Pass
+  `report-state` (`running`, `success`, `failure`, or `skipped`) and `release-version`
+  from `report-release` to show the actual page, e.g. `Like_1.10.0`, on the card and
+  in the final thread reply. A report failure is a warning on that stage and does
+  not turn a successful deployment red. Send the final Slack result after reporting
+  finishes so the last card includes its outcome and version.
 - With no token or channel the action does nothing; Slack errors are warnings and never
   fail a deploy.
 
@@ -102,10 +108,17 @@ The caller supplies a GitHub App installation token with **Contents: read** for
 `service-account-token`. The checked-out reporting script still receives the latter
 as `JIRA_SERVICE_ACCOUNT`, its existing environment variable. No secrets are stored
 in this public repository. The action exposes the selected page version as its
-`release-version` output.
+`release-version` output, plus an `outcome` output (`success`, `failure`, or
+`skipped`) for Slack and other callers.
 
 Run the version selection tests locally with:
 
 ```sh
 node --test .github/actions/report-release/resolve-release-version.test.mjs
+```
+
+Run the Slack rendering tests locally with:
+
+```sh
+node --test .github/actions/slack-card/slack-card.test.mjs
 ```
