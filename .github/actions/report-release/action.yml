@@ -1,0 +1,59 @@
+# deploy-gates/.github/actions/report-release/action.yml  (DRAFT, LO-99, not pushed)
+# Composite action, same pattern as slack-card / request-approval. deploy-gates is PUBLIC:
+# no secret lives here, the caller passes both tokens as inputs.
+name: Report deploy to release page
+description: Push the final deploy result of one repo to the Like_X.Y.Z Confluence page (push-deploy.mjs).
+
+inputs:
+  release-version:
+    description: "Like_X.Y.Z. Empty: do nothing."
+    required: false
+    default: ""
+  repo:
+    description: "Row name on the release page, e.g. api-py"
+    required: true
+  component-version:
+    description: "Deployed commit (full sha; the first 7 chars are shown)"
+    required: true
+  state:
+    description: "success | failure"
+    required: true
+  run-url:
+    required: true
+  actor:
+    required: true
+  qa-tests-token:
+    description: "Read-only token for the private qa-tests repo (secret QA_TESTS_READ)"
+    required: true
+  service-account-token:
+    description: "Confluence service account token (secret JIRA_SERVICE_ACCOUNT, LO-96)"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.release-version != ''
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      continue-on-error: true
+      with:
+        repository: Like-Spinco/qa-tests
+        token: ${{ inputs.qa-tests-token }}
+        path: qa-tests            # not the default path
+        persist-credentials: false
+
+    - if: inputs.release-version != ''
+      shell: bash
+      continue-on-error: true     # a docs step must never fail a deploy
+      env:
+        JIRA_SERVICE_ACCOUNT: ${{ inputs.service-account-token }}
+        VERSION: ${{ inputs.release-version }}
+        REPO: ${{ inputs.repo }}
+        SHA: ${{ inputs.component-version }}
+        STATE: ${{ inputs.state }}
+        RUN_URL: ${{ inputs.run-url }}
+        ACTOR: ${{ inputs.actor }}
+      run: |
+        node qa-tests/scripts/release-docs/push-deploy.mjs \
+          --version "$VERSION" --repo "$REPO" \
+          --component-version "${SHA:0:7}" --state "$STATE" \
+          --run "$RUN_URL" --actor "$ACTOR"
