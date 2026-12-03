@@ -1,14 +1,9 @@
-# deploy-gates/.github/actions/report-release/action.yml  (DRAFT, LO-99, not pushed)
 # Composite action, same pattern as slack-card / request-approval. deploy-gates is PUBLIC:
 # no secret lives here, the caller passes both tokens as inputs.
 name: Report deploy to release page
 description: Push the final deploy result of one repo to the Like_X.Y.Z Confluence page (push-deploy.mjs).
 
 inputs:
-  release-version:
-    description: "Like_X.Y.Z. Empty: do nothing."
-    required: false
-    default: ""
   repo:
     description: "Row name on the release page, e.g. api-py"
     required: true
@@ -23,16 +18,28 @@ inputs:
   actor:
     required: true
   qa-tests-token:
-    description: "Read-only token for the private qa-tests repo (secret QA_TESTS_READ)"
+    description: "GitHub App installation token with Contents: read for the private qa-tests repo"
     required: true
   service-account-token:
-    description: "Confluence service account token (secret JIRA_SERVICE_ACCOUNT, LO-96)"
+    description: "Confluence service account token (secret ATTLASSIAN_TOKEN)"
     required: true
+
+outputs:
+  release-version:
+    description: "Like_X.Y.Z selected from the highest numeric X.Y.Z tag in deploy-gates; empty if none exists"
+    value: ${{ steps.release.outputs.version }}
 
 runs:
   using: composite
   steps:
-    - if: inputs.release-version != ''
+    - name: Resolve release version from deploy-gates tags
+      id: release
+      shell: bash
+      continue-on-error: true
+      run: bash "$GITHUB_ACTION_PATH/resolve-release-version.sh"
+
+    - id: checkout
+      if: steps.release.outputs.version != ''
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       continue-on-error: true
       with:
@@ -41,12 +48,12 @@ runs:
         path: qa-tests            # not the default path
         persist-credentials: false
 
-    - if: inputs.release-version != ''
+    - if: steps.release.outputs.version != '' && steps.checkout.outcome == 'success'
       shell: bash
       continue-on-error: true     # a docs step must never fail a deploy
       env:
         JIRA_SERVICE_ACCOUNT: ${{ inputs.service-account-token }}
-        VERSION: ${{ inputs.release-version }}
+        VERSION: ${{ steps.release.outputs.version }}
         REPO: ${{ inputs.repo }}
         SHA: ${{ inputs.component-version }}
         STATE: ${{ inputs.state }}
