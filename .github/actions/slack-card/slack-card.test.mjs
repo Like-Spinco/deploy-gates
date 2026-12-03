@@ -74,7 +74,7 @@ test('shows the actual release version in the final card and thread', () => {
   const result = render('done', {
     outcome: 'success', version: 'Like_1.10.0', times: { Deploy: '10', Report: '2' },
   });
-  assert.match(result.stages, /✅ <[^>]+\|Release page Like_1\.10\.0 in 2s>/);
+  assert.match(result.stages, /✅ <[^>]+\|Release page \(Like_1\.10\.0\) in 2s>/);
   assert.match(result.stages, /Deployed in 10s/);
   assert.match(result.reply, /release page `Like_1\.10\.0`/);
 });
@@ -82,7 +82,7 @@ test('shows the actual release version in the final card and thread', () => {
 test('a report failure warns without changing the successful deployment result', () => {
   const result = render('done', { outcome: 'failure', version: 'Like_1.10.0' });
   assert.match(result.card.text, /🟢 Deployed/);
-  assert.match(result.stages, /⚠️ <[^>]+\|Release page Like_1\.10\.0 \(report failed\)>/);
+  assert.match(result.stages, /⚠️ <[^>]+\|Release page \(Like_1\.10\.0\) \(report failed\)>/);
   assert.match(result.reply, /release page `Like_1\.10\.0` · release page report failed/);
 });
 
@@ -96,7 +96,7 @@ test('a failed deployment can still report its result to a release page', () => 
   const result = render('failed:Deploy', { outcome: 'success', version: 'Like_2.0.0' });
   assert.match(result.card.text, /Failed at Deploy/);
   assert.match(result.stages, /❌ <[^>]+\|Deploy>/);
-  assert.match(result.stages, /✅ <[^>]+\|Release page Like_2\.0\.0>/);
+  assert.match(result.stages, /✅ <[^>]+\|Release page \(Like_2\.0\.0\)>/);
   assert.match(result.reply, /release page `Like_2\.0\.0`/);
 });
 
