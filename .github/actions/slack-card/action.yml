@@ -53,6 +53,14 @@ inputs:
     description: "JSON of stage -> seconds it took, shown on finished stages; several objects are merged, empty values skipped"
     required: false
     default: ""
+  release-version:
+    description: "Selected release page version, e.g. Like_1.2.3; shown with the Report stage"
+    required: false
+    default: ""
+  report-state:
+    description: "Report stage: running, success, failure or skipped; report errors do not change the deployment result"
+    required: false
+    default: ""
   approvers:
     description: "waiting: extra mentions in Slack syntax, e.g. <!subteam^S0123> or <@U0123>"
     required: false
@@ -126,6 +134,8 @@ runs:
       LINKS: ${{ inputs.links }}
       TIMES: ${{ inputs.times }}
       NOTE: ${{ inputs.note }}
+      RELEASE_VERSION: ${{ inputs.release-version }}
+      REPORT_STATE: ${{ inputs.report-state }}
       APPROVERS: ${{ inputs.approvers }}
       STATE: ${{ inputs.state }}
       GH_TOKEN: ${{ inputs.github-token }}
