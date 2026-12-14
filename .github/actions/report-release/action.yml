@@ -28,13 +28,13 @@ inputs:
     required: false
     default: "false"
   release-version:
-    description: "Like_X.Y.Z to report to instead of the highest deploy-gates tag, e.g. when re-running an old deploy"
+    description: "Like_X.Y.Z to report to instead of the lowest deploy-gates tag, e.g. when re-running an old deploy"
     required: false
     default: ""
 
 outputs:
   release-version:
-    description: "Like_X.Y.Z from the release-version input, else from the highest numeric X.Y.Z tag in deploy-gates"
+    description: "Like_X.Y.Z from the release-version input, else from the lowest numeric X.Y.Z tag in deploy-gates (the oldest open release)"
     value: ${{ steps.release.outputs.version }}
   outcome:
     description: "success or failure; reporting errors never fail the deployment"
