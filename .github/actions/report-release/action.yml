@@ -23,23 +23,35 @@ inputs:
   service-account-token:
     description: "Confluence service account token (secret ATTLASSIAN_TOKEN)"
     required: true
+  refresh-page:
+    description: "true: start the qa-tests reconcile for this page at once; qa-tests-token then needs Actions: write"
+    required: false
+    default: "false"
+  release-version:
+    description: "Like_X.Y.Z to report to instead of the highest deploy-gates tag, e.g. when re-running an old deploy"
+    required: false
+    default: ""
 
 outputs:
   release-version:
-    description: "Like_X.Y.Z selected from the highest numeric X.Y.Z tag in deploy-gates; empty if none exists"
+    description: "Like_X.Y.Z from the release-version input, else from the highest numeric X.Y.Z tag in deploy-gates"
     value: ${{ steps.release.outputs.version }}
-
   outcome:
-    description: "success, failure or skipped; reporting errors never fail the deployment"
+    description: "success or failure; reporting errors never fail the deployment"
     value: ${{ steps.result.outputs.outcome }}
+  reason:
+    description: "Short text for the Slack card: why the report failed, or a warning beside a successful one"
+    value: ${{ steps.result.outputs.reason }}
 
 runs:
   using: composite
   steps:
-    - name: Resolve release version from deploy-gates tags
+    - name: Resolve release version
       id: release
       shell: bash
       continue-on-error: true
+      env:
+        RELEASE_VERSION: ${{ inputs.release-version }}
       run: bash "$GITHUB_ACTION_PATH/resolve-release-version.sh"
 
     - id: checkout
@@ -64,11 +76,28 @@ runs:
         STATE: ${{ inputs.state }}
         RUN_URL: ${{ inputs.run-url }}
         ACTOR: ${{ inputs.actor }}
+        ATTEMPT: ${{ github.run_attempt }}
       run: |
         node qa-tests/scripts/release-docs/push-deploy.mjs \
           --version "$VERSION" --repo "$REPO" \
           --component-version "${SHA:0:7}" --state "$STATE" \
-          --run "$RUN_URL" --actor "$ACTOR"
+          --run "$RUN_URL" --actor "$ACTOR" --attempt "$ATTEMPT"
+
+    - name: Refresh the release page
+      id: refresh
+      if: steps.report.outcome == 'success' && inputs.refresh-page == 'true'
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ inputs.qa-tests-token }}
+        VERSION: ${{ steps.release.outputs.version }}
+      run: |
+        jq -nc --arg only "$VERSION" '{ref: "main", inputs: {apply: "true", only: $only}}' |
+          curl -fsS --max-time 20 -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "${GITHUB_API_URL:-https://api.github.com}/repos/Like-Spinco/qa-tests/actions/workflows/release-docs-reconcile.yml/dispatches" \
+            --data @-
+        echo "Started release-docs-reconcile for $VERSION"
 
     - name: Report outcome
       id: result
@@ -76,13 +105,10 @@ runs:
       shell: bash
       env:
         RESOLVED: ${{ steps.release.outcome }}
-        VERSION: ${{ steps.release.outputs.version }}
+        RESOLVE_REASON: ${{ steps.release.outputs.reason }}
+        CHECKED_OUT: ${{ steps.checkout.outcome }}
+        REPORT_REASON: ${{ steps.report.outputs.reason }}
         REPORTED: ${{ steps.report.outcome }}
-      run: |
-        outcome=failure
-        if [ "$RESOLVED" = success ] && [ -z "$VERSION" ]; then
-          outcome=skipped
-        elif [ "$REPORTED" = success ]; then
-          outcome=success
-        fi
-        echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+        REFRESH: ${{ inputs.refresh-page }}
+        REFRESHED: ${{ steps.refresh.outcome }}
+      run: bash "$GITHUB_ACTION_PATH/report-outcome.sh"

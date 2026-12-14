@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('./slack-card.sh', import.meta.url));
 
-function render(state, { enabled = true, version = '', outcome = '', times = {} } = {}) {
+function render(state, { enabled = true, version = '', outcome = '', reason = '', times = {} } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'slack-card-'));
   const capture = join(directory, 'requests');
   try {
@@ -36,6 +36,7 @@ process.stdout.write(JSON.stringify({ok: true, ts: '123.456'}));
         }),
         RELEASE_VERSION: version,
         REPORT_STATE: outcome,
+        REPORT_REASON: reason,
         TIMES: JSON.stringify(times),
         LINKS: '{}', NOTE: '', APPROVE_URL: '', JOB_URL: '', APPROVERS: '',
       },
@@ -103,4 +104,22 @@ test('a failed deployment can still report its result to a release page', () => 
 test('an absent report outcome never produces a green report stage', () => {
   const result = render('done');
   assert.match(result.stages, /⚪ <[^>]+\|Release page \(not run\)>/);
+});
+
+test('a refused report is red with its reason, the deployment stays green', () => {
+  const result = render('done', { outcome: 'failure', reason: 'no release tag' });
+  assert.match(result.card.text, /🟢 Deployed/);
+  assert.match(result.stages, /🔴 <[^>]+\|Release page \(no release tag\)>/);
+  assert.match(result.reply, /release page report failed: no release tag/);
+});
+
+test('a warning beside a successful report is shown after the stage', () => {
+  const result = render('done', { outcome: 'success', version: 'Like_1.10.0', reason: 'page refresh not started' });
+  assert.match(result.stages, /✅ <[^>]+\|Release page \(Like_1\.10\.0\)> ⚠️ page refresh not started/);
+  assert.match(result.reply, /release page `Like_1\.10\.0` · page refresh not started/);
+});
+
+test('the reason is escaped for Slack', () => {
+  const result = render('done', { outcome: 'failure', reason: '<!channel> & co' });
+  assert.match(result.stages, /\(&lt;!channel&gt; &amp; co\)/);
 });

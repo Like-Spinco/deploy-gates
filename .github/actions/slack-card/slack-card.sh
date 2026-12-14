@@ -3,7 +3,7 @@
 #   states: start, running:<Stage>, waiting:<Stage>, done, failed:<Stage>, cancelled
 # Env: SLACK_TOKEN, SLACK_CHANNEL, SLACK_TS, SLACK_META (JSON: app, environment, stages, sha, subject, author, actor, run_url, started,
 #   actor_email, pr_author, pr_email), APPROVE_URL, JOB_URL (the current stage), LINKS (JSON: stage -> URL), TIMES (JSON: stage -> seconds),
-#   RELEASE_VERSION (Like_X.Y.Z), REPORT_STATE (running, success, failure, skipped), NOTE (context line), APPROVERS (Slack mentions on waiting), GH_TOKEN (reads deploy-gates).
+#   RELEASE_VERSION (Like_X.Y.Z), REPORT_STATE (running, success, failure, skipped), REPORT_REASON, NOTE (context line), APPROVERS (Slack mentions on waiting), GH_TOKEN (reads deploy-gates).
 # Writes ts= on a post. Slack trouble never fails a deploy: every error is a warning.
 set -uo pipefail
 
@@ -52,6 +52,7 @@ read -ra stages <<<"$(meta stages)"
 [ ${#stages[@]} -gt 0 ] || stages=(Deploy)
 release_version=$(esc "${RELEASE_VERSION:-}")
 report_state=${REPORT_STATE:-}
+report_reason=$(esc "${REPORT_REASON:-}")
 has_report=false
 for stage in "${stages[@]}"; do
   [ "$stage" = Report ] && has_report=true
@@ -135,8 +136,10 @@ for s in "${stages[@]}"; do
     name="Release page${release_version:+ ($release_version)}"
     case "$report_state" in
       running) mark="🔄" ;;
-      success) mark="✅"; t=$(took Report); name+="${t:+ in $t}" ;;
-      failure) mark="⚠️"; name+=" (report failed)" ;;
+      success) mark="✅"; t=$(took Report); name+="${t:+ in $t}"; after="${report_reason:+ ⚠️ $report_reason}" ;;
+      failure)
+        if [ -n "$report_reason" ]; then mark="🔴"; name+=" ($report_reason)"
+        else mark="⚠️"; name+=" (report failed)"; fi ;;
       skipped) mark="⚪"; name+=" (skipped)" ;;
       *)
         # An earlier deployment failure must not mark a report as completed.
@@ -212,7 +215,8 @@ if [ "$has_report" = true ]; then
     note+=" · release page \`$release_version\`"
   fi
   case "$report_state" in
-    failure) note+=" · release page report failed" ;;
+    failure) note+=" · release page report failed${report_reason:+: $report_reason}" ;;
+    success) note+="${report_reason:+ · $report_reason}" ;;
     skipped) note+=" · release page report skipped" ;;
   esac
 fi
