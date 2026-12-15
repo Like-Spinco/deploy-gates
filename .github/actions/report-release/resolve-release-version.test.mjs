@@ -42,19 +42,20 @@ function resolveTags(tags, { annotated = [], unavailable = false, override = '' 
 }
 
 for (const [name, tags, expected] of [
-  ['minor versions', ['1.9.99', '1.10.0', '1.2.100'], '1.10.0'],
-  ['major versions', ['2.99.99', '10.0.0', '9.9.9'], '10.0.0'],
-  ['patch versions', ['1.1.9', '1.1.100', '1.1.99'], '1.1.100'],
-  ['numeric comparison within every component', ['1.99.99', '2.0.0'], '2.0.0'],
+  ['minor versions', ['1.9.99', '1.10.0', '1.2.100'], '1.2.100'],
+  ['major versions', ['2.99.99', '10.0.0', '9.9.9'], '2.99.99'],
+  ['patch versions', ['1.1.9', '1.1.100', '1.1.99'], '1.1.9'],
+  ['numeric comparison within every component', ['1.10.0', '1.9.99'], '1.9.99'],
+  ['an open hotfix wins over the next minor', ['7.1.0', '7.0.2'], '7.0.2'],
   ['zero version', ['0.0.0'], '0.0.0'],
-  ['strict version tags', ['1.2.3', 'v99.0.0', 'Like_99.0.0', '99.0.0-rc.1',
-    '99.0.0+build.1', '99.0', '99.0.0.1', '099.0.0', '99.00.0', '99.0.00'], '1.2.3'],
+  ['strict version tags', ['1.2.3', 'v0.0.1', 'Like_0.0.1', '0.0.1-rc.1',
+    '0.0.1+build.1', '0.1', '0.0.1.1', '00.0.1', '0.00.1', '0.0.01'], '1.2.3'],
   ['large numbers without floating point rounding',
-    ['9007199254740992.0.0', '9007199254740993.0.0'], '9007199254740993.0.0'],
+    ['9007199254740993.0.0', '9007199254740992.0.0'], '9007199254740992.0.0'],
   ['more than one API page of tags',
-    Array.from({ length: 125 }, (_, index) => `1.0.${index}`), '1.0.124'],
+    Array.from({ length: 125 }, (_, index) => `1.0.${124 - index}`), '1.0.0'],
 ]) {
-  test(`selects the highest version: ${name}`, () => {
+  test(`selects the lowest open version: ${name}`, () => {
     const result = resolveTags(tags);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.output, `version=Like_${expected}\n`);
@@ -62,9 +63,9 @@ for (const [name, tags, expected] of [
 }
 
 test('includes annotated tags without treating peeled refs as versions', () => {
-  const result = resolveTags(['1.9.0'], { annotated: ['1.10.0'] });
+  const result = resolveTags(['1.10.0'], { annotated: ['1.9.0'] });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.output, 'version=Like_1.10.0\n');
+  assert.equal(result.output, 'version=Like_1.9.0\n');
 });
 
 for (const tags of [[], ['v1.2.3', '1.2.3-rc.1', 'Like_1.2.3']]) {

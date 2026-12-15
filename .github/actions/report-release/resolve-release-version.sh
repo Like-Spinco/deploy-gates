@@ -17,6 +17,8 @@ fi
 
 # Query the public central repository, not the caller's checkout or action ref.
 # --refs omits the extra peeled refs produced by annotated tags.
+# Released versions lose their tag (qa-tests release-tag.mjs), so the lowest tag is the
+# oldest release still open: a 7.0.x hotfix keeps reporting to 7.0.x while 7.1.0 waits.
 tags=$(GIT_TERMINAL_PROMPT=0 git ls-remote --tags --refs https://github.com/Like-Spinco/deploy-gates.git)
 tag=$(
   awk '
@@ -25,7 +27,7 @@ tag=$(
       sub(/^refs\/tags\//, "", tag)
       if (tag ~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) print tag
     }
-  ' <<< "$tags" | LC_ALL=C sort -V | tail -n 1
+  ' <<< "$tags" | LC_ALL=C sort -V | head -n 1
 )
 
 if [[ -z "$tag" ]]; then
