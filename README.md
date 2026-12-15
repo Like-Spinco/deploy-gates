@@ -66,10 +66,11 @@ list the channel members) and must be invited to the channel.
 - The done card names the time from approval to live, the done reply repeats it with the switch
   or deploy time, and the waiting reply says how long after the start the release was ready.
 - Append `Report` to `stages` only when release page reporting is enabled. Pass
-  `report-state` (`running`, `success`, `failure`, or `skipped`) and `release-version`
-  from `report-release` to show the actual page, e.g. `Like_1.10.0`, on the card and
-  in the final thread reply. A report failure is a warning on that stage and does
-  not turn a successful deployment red. Send the final Slack result after reporting
+  `report-state` (`running`, `success`, `failure`, or `skipped`), `release-version`
+  and `report-reason` from `report-release` to show the actual page, e.g. `Like_1.10.0`,
+  on the card and in the final thread reply. A failure with a reason is red on that
+  stage, e.g. `🔴 Release page (no release tag)`; a reason beside a success is a
+  warning after it. Neither turns a successful deployment red. Send the final Slack result after reporting
   finishes so the last card includes its outcome and version.
 - With no token or channel the action does nothing; Slack errors are warnings and never
   fail a deploy.
@@ -90,17 +91,41 @@ list the channel members) and must be invited to the channel.
 
 ## Release page reports
 
-Create a tag such as `1.1.1` in **Like-Spinco/deploy-gates** to select the release
-page for subsequent deployment reports. `report-release` reads all tags from this
-repository when it runs, selects the highest numeric `major.minor.patch` version,
-and reports to `Like_<tag>` (for example, `Like_1.1.1`). Repositories do not pass a
+A tag such as `1.1.1` in **Like-Spinco/deploy-gates** marks an open release. qa-tests
+creates it for the next unreleased Jira version and deletes it once that version is
+released, when `RELEASE_TAG_ENABLED` is set there. `report-release` reads all tags from
+this repository when it runs, selects the lowest numeric `major.minor.patch` version,
+the oldest release still open, and reports to `Like_<tag>` (for example, `Like_1.1.1`).
+So a `7.0.2` hotfix still reports to `Like_7.0.2` while `7.1.0` is already tagged. With a full commit sha in `component-version`, the report also records the ticket keys in the deployed commit history, read with the calling job's `github.token` (`contents: read`; override with `github-token`). qa-tests moves a ticket to Done only when its key is there. Repositories do not pass a
 release version. Tag creation dates and GitHub's tag ordering do not affect selection.
 
 Only plain `X.Y.Z` tags with no leading zeroes are release versions. Tags such as
 `v1.2.3`, `Like_1.2.3`, `1.2.3-rc.1`, and `1.2.3+build.1` are ignored. Numeric
 ordering applies to each part: `1.10.0` is newer than `1.9.99`, and `2.0.0` is newer
-than `1.99.99`. With no matching tag, the action warns and skips the report. Tag
-lookup and reporting errors never fail the deployment.
+than `1.99.99`. Tag lookup and reporting errors never fail the deployment.
+
+The `release-version` input (`Like_X.Y.Z`) replaces the tag lookup, e.g. when an old
+deploy is re-run after the next release started.
+
+A report fails, with a short `reason` output for the Slack card, when:
+
+| Reason | Meaning |
+| --- | --- |
+| `no release tag` | no `X.Y.Z` tag in deploy-gates |
+| `bad release-version` | the input is not `Like_X.Y.Z` |
+| `no release page` | Confluence has no page for the version |
+| `release already released` | the Jira version is released; pass `release-version` |
+| `tag lookup failed`, `qa-tests not readable` | the tag list or the qa-tests checkout failed |
+
+Each report sends `github.run_attempt`. A re-run replaces the row on the release page,
+and the replaced results stay in the page data (last 3).
+
+With `refresh-page: "true"` the action starts the qa-tests workflow
+`release-docs-reconcile` for this version, so the row shows within minutes instead of
+after the next reconcile. It needs **Actions: write** on qa-tests: pass a separate
+token as `refresh-token` (`permission-actions: write`), so a failed token never stops
+the report itself; empty uses `qa-tests-token`. If the start fails the report
+stays successful and `reason` is `page refresh not started`.
 
 The caller supplies a GitHub App installation token with **Contents: read** for
 `Like-Spinco/qa-tests` as `qa-tests-token` (created with `vars.QA_APP_CLIENT_ID` and
@@ -108,8 +133,8 @@ The caller supplies a GitHub App installation token with **Contents: read** for
 `service-account-token`. The checked-out reporting script still receives the latter
 as `JIRA_SERVICE_ACCOUNT`, its existing environment variable. No secrets are stored
 in this public repository. The action exposes the selected page version as its
-`release-version` output, plus an `outcome` output (`success`, `failure`, or
-`skipped`) for Slack and other callers.
+`release-version` output, plus `outcome` (`success` or `failure`) and `reason` outputs
+for Slack and other callers.
 
 Run the version selection tests locally with:
 

@@ -61,6 +61,10 @@ inputs:
     description: "Report stage: running, success, failure or skipped; report errors do not change the deployment result"
     required: false
     default: ""
+  report-reason:
+    description: "The reason output of report-release: why the report failed, or a warning beside a successful one"
+    required: false
+    default: ""
   approvers:
     description: "waiting: extra mentions in Slack syntax, e.g. <!subteam^S0123> or <@U0123>"
     required: false
@@ -136,6 +140,7 @@ runs:
       NOTE: ${{ inputs.note }}
       RELEASE_VERSION: ${{ inputs.release-version }}
       REPORT_STATE: ${{ inputs.report-state }}
+      REPORT_REASON: ${{ inputs.report-reason }}
       APPROVERS: ${{ inputs.approvers }}
       STATE: ${{ inputs.state }}
       GH_TOKEN: ${{ inputs.github-token }}
