@@ -28,9 +28,13 @@ inputs:
     required: false
     default: ${{ github.token }}
   refresh-page:
-    description: "true: start the qa-tests reconcile for this page at once; qa-tests-token then needs Actions: write"
+    description: "true: start the qa-tests reconcile for this page at once; needs Actions: write on qa-tests"
     required: false
     default: "false"
+  refresh-token:
+    description: "Token with Actions: write on qa-tests for refresh-page; empty: qa-tests-token"
+    required: false
+    default: ""
   release-version:
     description: "Like_X.Y.Z to report to instead of the lowest deploy-gates tag, e.g. when re-running an old deploy"
     required: false
@@ -98,7 +102,7 @@ runs:
       shell: bash
       continue-on-error: true
       env:
-        GH_TOKEN: ${{ inputs.qa-tests-token }}
+        GH_TOKEN: ${{ inputs.refresh-token || inputs.qa-tests-token }}
         VERSION: ${{ steps.release.outputs.version }}
       run: |
         jq -nc --arg only "$VERSION" '{ref: "main", inputs: {apply: "true", only: $only}}' |

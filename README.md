@@ -122,8 +122,9 @@ and the replaced results stay in the page data (last 3).
 
 With `refresh-page: "true"` the action starts the qa-tests workflow
 `release-docs-reconcile` for this version, so the row shows within minutes instead of
-after the next reconcile. The token then needs **Actions: write** on qa-tests
-(`permission-actions: write`, once the QA app has it). If the start fails the report
+after the next reconcile. It needs **Actions: write** on qa-tests: pass a separate
+token as `refresh-token` (`permission-actions: write`), so a failed token never stops
+the report itself; empty uses `qa-tests-token`. If the start fails the report
 stays successful and `reason` is `page refresh not started`.
 
 The caller supplies a GitHub App installation token with **Contents: read** for
