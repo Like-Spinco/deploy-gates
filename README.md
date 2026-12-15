@@ -96,7 +96,7 @@ creates it for the next unreleased Jira version and deletes it once that version
 released, when `RELEASE_TAG_ENABLED` is set there. `report-release` reads all tags from
 this repository when it runs, selects the lowest numeric `major.minor.patch` version,
 the oldest release still open, and reports to `Like_<tag>` (for example, `Like_1.1.1`).
-So a `7.0.2` hotfix still reports to `Like_7.0.2` while `7.1.0` is already tagged. Repositories do not pass a
+So a `7.0.2` hotfix still reports to `Like_7.0.2` while `7.1.0` is already tagged. With a full commit sha in `component-version`, the report also records the ticket keys in the deployed commit history, read with the calling job's `github.token` (`contents: read`; override with `github-token`). qa-tests moves a ticket to Done only when its key is there. Repositories do not pass a
 release version. Tag creation dates and GitHub's tag ordering do not affect selection.
 
 Only plain `X.Y.Z` tags with no leading zeroes are release versions. Tags such as

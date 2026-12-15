@@ -23,6 +23,10 @@ inputs:
   service-account-token:
     description: "Confluence service account token (secret ATTLASSIAN_TOKEN)"
     required: true
+  github-token:
+    description: "Token that can read this repository's commits; the ticket keys in the deployed history go to the release page"
+    required: false
+    default: ${{ github.token }}
   refresh-page:
     description: "true: start the qa-tests reconcile for this page at once; qa-tests-token then needs Actions: write"
     required: false
@@ -77,11 +81,16 @@ runs:
         RUN_URL: ${{ inputs.run-url }}
         ACTOR: ${{ inputs.actor }}
         ATTEMPT: ${{ github.run_attempt }}
+        # The calling job's own token (contents: read on its repo): push-deploy reads the deployed commit history and
+        # records the ticket keys in it, the evidence for moving a ticket to Done. Without it only the keys are lost.
+        GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
+        commit=()
+        [[ "$SHA" =~ ^[0-9a-f]{7,40}$ ]] && commit=(--commit "$SHA")
         node qa-tests/scripts/release-docs/push-deploy.mjs \
           --version "$VERSION" --repo "$REPO" \
           --component-version "${SHA:0:7}" --state "$STATE" \
-          --run "$RUN_URL" --actor "$ACTOR" --attempt "$ATTEMPT"
+          --run "$RUN_URL" --actor "$ACTOR" --attempt "$ATTEMPT" "${commit[@]}"
 
     - name: Refresh the release page
       id: refresh
