@@ -1,0 +1,165 @@
+name: Release report
+
+# The "Release page" job of a product repo's deploy, called with `uses:` and `secrets: inherit`. README: Release report workflow.
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        description: "Row name on the release page, e.g. backoffice-frontend"
+        required: true
+        type: string
+      needs:
+        description: "toJSON(needs) of the calling job: results, build sha and stage times are read from it"
+        required: true
+        type: string
+      release-version:
+        description: "Like_X.Y.Z instead of the lowest deploy-gates tag (re-runs of old deploys, tests)"
+        required: false
+        type: string
+        default: ""
+      times:
+        description: "JSON stage -> seconds for stages the jobs do not give as outputs.seconds or outputs.times"
+        required: false
+        type: string
+        default: ""
+      slack-channel:
+        description: "Slack channel of the deploy card; empty: no card update"
+        required: false
+        type: string
+        default: ""
+      slack-ts:
+        description: "ts output of the slack-card start call"
+        required: false
+        type: string
+        default: ""
+      slack-meta:
+        description: "meta output of the slack-card start call"
+        required: false
+        type: string
+        default: ""
+      gates-ref:
+        description: "deploy-gates ref the actions are taken from; give the same ref as in uses: when testing a branch"
+        required: false
+        type: string
+        default: main
+    secrets:
+      QA_APP_PRIVATE_KEY:
+        required: false
+      ATTLASSIAN_TOKEN:
+        required: false
+      SLACK_DEPLOY_TOKEN:
+        required: false
+    outputs:
+      url:
+        description: "This job's URL, for the Report link on the Slack card"
+        value: ${{ jobs.report.outputs.url }}
+      seconds:
+        description: "How long reporting took"
+        value: ${{ jobs.report.outputs.seconds }}
+      release_version:
+        description: "The Like_X.Y.Z page the deploy went to"
+        value: ${{ jobs.report.outputs.release_version }}
+      reason:
+        description: "Why the report failed, or a warning beside a successful one"
+        value: ${{ jobs.report.outputs.reason }}
+      state:
+        description: "success or failure; never fails the deployment"
+        value: ${{ jobs.report.outputs.state }}
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Release page
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ format('{0}/{1}/actions/runs/{2}/job/{3}', github.server_url, github.repository, github.run_id, job.check_run_id) }}
+      seconds: ${{ steps.took.outputs.seconds }}
+      release_version: ${{ steps.page.outputs.release-version }}
+      reason: ${{ steps.page.outputs.reason || (steps.qa-token.outcome != 'success' && 'qa-tests token failed' || '') }}
+      state: ${{ steps.qa-token.outcome == 'success' && (steps.page.outputs.outcome || 'failure') || 'failure' }}
+    steps:
+      - id: start
+        run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      # In a called workflow ./ is the caller's checkout, so the shared actions come from here.
+      - name: Deploy-gates actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Like-Spinco/deploy-gates
+          ref: ${{ inputs.gates-ref }}
+          path: .deploy-gates
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - id: ctx
+        name: Read the deploy run
+        env:
+          NEEDS: ${{ inputs.needs }}
+          EXTRA_TIMES: ${{ inputs.times }}
+        run: bash .deploy-gates/.github/scripts/needs-context.sh
+
+      - name: Show release page update in Slack
+        if: steps.ctx.outputs.state == 'success' && inputs.slack-ts != ''
+        uses: ./.deploy-gates/.github/actions/slack-card
+        continue-on-error: true
+        with:
+          state: running:Report
+          token: ${{ secrets.SLACK_DEPLOY_TOKEN }}
+          channel: ${{ inputs.slack-channel }}
+          ts: ${{ inputs.slack-ts }}
+          meta: ${{ inputs.slack-meta }}
+          check-run-id: ${{ job.check_run_id }}
+          links: ${{ steps.ctx.outputs.links }}
+          times: ${{ steps.ctx.outputs.times }}
+          report-state: running
+
+      - name: Create qa-tests read token
+        id: qa-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        continue-on-error: true
+        with:
+          client-id: ${{ vars.QA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QA_APP_PRIVATE_KEY }}
+          owner: Like-Spinco
+          repositories: qa-tests
+          permission-contents: read
+
+      # Separate token: without Actions: write only the page refresh is lost, not the report.
+      - name: Create qa-tests token to refresh the page
+        id: qa-refresh-token
+        if: steps.qa-token.outcome == 'success'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        continue-on-error: true
+        with:
+          client-id: ${{ vars.QA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QA_APP_PRIVATE_KEY }}
+          owner: Like-Spinco
+          repositories: qa-tests
+          permission-actions: write
+
+      - name: Report deploy to the release page
+        id: page
+        if: steps.qa-token.outcome == 'success'
+        uses: ./.deploy-gates/.github/actions/report-release
+        continue-on-error: true
+        with:
+          repo: ${{ inputs.repo }}
+          component-version: ${{ steps.ctx.outputs.sha || github.sha }}
+          state: ${{ steps.ctx.outputs.state }}
+          run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          actor: ${{ github.actor }}
+          qa-tests-token: ${{ steps.qa-token.outputs.token }}
+          service-account-token: ${{ secrets.ATTLASSIAN_TOKEN }}
+          release-version: ${{ inputs.release-version }}
+          times: ${{ steps.ctx.outputs.times }}
+          refresh-page: "true"
+          refresh-token: ${{ steps.qa-refresh-token.outputs.token }}
+
+      - id: took
+        if: always() && steps.start.outcome == 'success'
+        env:
+          AT: ${{ steps.start.outputs.at }}
+        run: echo "seconds=$(( $(date +%s) - AT ))" >> "$GITHUB_OUTPUT"

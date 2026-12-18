@@ -35,6 +35,10 @@ inputs:
     description: "Token with Actions: write on qa-tests for refresh-page; empty: qa-tests-token"
     required: false
     default: ""
+  times:
+    description: "JSON stage -> seconds, e.g. {\"Build\":268,\"Deploy\":42}; stored with the deploy for the Start/End/Took columns"
+    required: false
+    default: ""
   release-version:
     description: "Like_X.Y.Z to report to instead of the lowest deploy-gates tag, e.g. when re-running an old deploy"
     required: false
@@ -85,16 +89,19 @@ runs:
         RUN_URL: ${{ inputs.run-url }}
         ACTOR: ${{ inputs.actor }}
         ATTEMPT: ${{ github.run_attempt }}
+        TIMES: ${{ inputs.times }}
         # The calling job's own token (contents: read on its repo): push-deploy reads the deployed commit history and
         # records the ticket keys in it, the evidence for moving a ticket to Done. Without it only the keys are lost.
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         commit=()
         [[ "$SHA" =~ ^[0-9a-f]{7,40}$ ]] && commit=(--commit "$SHA")
+        times=()
+        [ -z "$TIMES" ] || times=(--times "$TIMES")
         node qa-tests/scripts/release-docs/push-deploy.mjs \
           --version "$VERSION" --repo "$REPO" \
           --component-version "${SHA:0:7}" --state "$STATE" \
-          --run "$RUN_URL" --actor "$ACTOR" --attempt "$ATTEMPT" "${commit[@]}"
+          --run "$RUN_URL" --actor "$ACTOR" --attempt "$ATTEMPT" "${commit[@]}" "${times[@]}"
 
     - name: Refresh the release page
       id: refresh

@@ -33,6 +33,7 @@ of the others, so the deploy gets the image built in attempt 1.
 | `.github/workflows/approve.yml` | the gate: one Approve button per `<repository>-<env>` |
 | `.github/workflows/frontend-deploy.yml` | the frontend's gate: Switch traffic, then optionally stop the old slot; `stop_only` offers just the stop after a switch without approval |
 | `.github/actions/request-approval` | used by an app's `Approve` job: dispatches `approve.yml`, returns the approval page |
+| `.github/workflows/release-report.yml` | the whole "Release page" job of an app's deploy (reusable workflow) |
 | `.github/actions/report-release` | reports the deploy result to the release page selected from this repository's numeric tags |
 | `.github/actions/slack-card` | one Slack message per release, redrawn at every stage |
 | `.github/scripts/rerun-job.sh` | re-runs the held job and waits for the result |
@@ -88,6 +89,42 @@ list the channel members) and must be invited to the channel.
     ref: ${{ github.sha }}
 # later jobs pass ts and meta from this step, and check-run-id: ${{ job.check_run_id }}
 ```
+
+## Release report workflow
+
+An app's deploy calls one job instead of wiring tokens, the Slack card and `report-release`
+itself. New reporting features then land here, not in every app.
+
+```yaml
+report:
+  needs: [resolve, notify, build, approve, deploy]
+  if: ${{ always() && ... }}
+  uses: Like-Spinco/deploy-gates/.github/workflows/release-report.yml@main
+  with:
+    repo: backoffice-frontend
+    needs: ${{ toJSON(needs) }}
+    release-version: ${{ inputs.release_version }}
+    slack-channel: ${{ needs.resolve.outputs.channel }}
+    slack-ts: ${{ needs.notify.outputs.ts }}
+    slack-meta: ${{ needs.notify.outputs.meta }}
+  secrets: inherit
+```
+
+From `needs` it reads, by job name:
+
+| Job | Output | Used as |
+|---|---|---|
+| any | `result` | `failure` if a job failed or was cancelled, else `success` |
+| `build` | `sha` | deployed commit (else `github.sha`) |
+| `build`, `migrate`, `deploy`, `switch` | `seconds` | stage time on the card and the page (Start, End, Took) |
+| `build`, `migrate`, `deploy`, `switch` | `url` | stage link on the card |
+| any | `times` | stage -> seconds JSON, one or more objects; empty values and `Report` are dropped |
+
+A stage the jobs do not give goes in the `times` input. Outputs: `url`, `seconds`,
+`release_version`, `reason`, `state`, for the app's Slack result job. Secrets
+`QA_APP_PRIVATE_KEY`, `ATTLASSIAN_TOKEN`, `SLACK_DEPLOY_TOKEN` come with `secrets: inherit`;
+`vars.QA_APP_CLIENT_ID` is the caller's. To test a branch of this repository, put it in
+`uses:` and in `gates-ref`: a called workflow cannot reach the actions next to it by path.
 
 ## Release page reports
 
