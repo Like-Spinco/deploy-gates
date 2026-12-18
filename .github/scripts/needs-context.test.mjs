@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('./needs-context.sh', import.meta.url));
 
-function context(needs, extraTimes = '') {
+function context(needs, extraTimes = '', more = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'needs-context-'));
   const output = join(directory, 'output');
   try {
@@ -20,6 +20,7 @@ function context(needs, extraTimes = '') {
         GITHUB_OUTPUT: output,
         NEEDS: typeof needs === 'string' ? needs : JSON.stringify(needs),
         EXTRA_TIMES: extraTimes,
+        ...more,
       },
     });
     assert.equal(result.status, 0, result.stderr);
@@ -99,4 +100,25 @@ test('a link must be an https URL of a stage job', () => {
     report: job('success', { url: 'https://github.com/o/r/actions/runs/1/job/4' }),
   });
   assert.deepEqual(JSON.parse(c.links), { Migrate: 'https://github.com/o/r/actions/runs/1/job/3' });
+});
+
+test('a matrix deploy without outputs gets its time from deploy-started-at', () => {
+  const needs = { build: job('success', { seconds: '120' }), migrate: job('success', { seconds: '4', done_at: '1000' }), deploy: job('success') };
+  const c = context(needs, '', { DEPLOY_STARTED_AT: '1000', NOW: '1095' });
+  assert.deepEqual(JSON.parse(c.times), { Build: 120, Migrate: 4, Deploy: 95 });
+  const given = context({ deploy: job('success', { seconds: '42' }) }, '', { DEPLOY_STARTED_AT: '1000', NOW: '1095' });
+  assert.deepEqual(JSON.parse(given.times), { Deploy: 42 });
+  const bad = context({ deploy: job('success') }, '', { DEPLOY_STARTED_AT: 'x', NOW: '1095' });
+  assert.equal(bad.times, '');
+});
+
+test('job_url counts as the stage link, like url', () => {
+  const c = context({
+    deploy: job('success', { job_url: 'https://github.com/o/r/actions/runs/1/job/5' }),
+    switch: job('success', { job_url: 'https://github.com/o/r/actions/runs/1/job/6' }),
+  });
+  assert.deepEqual(JSON.parse(c.links), {
+    Deploy: 'https://github.com/o/r/actions/runs/1/job/5',
+    Switch: 'https://github.com/o/r/actions/runs/1/job/6',
+  });
 });

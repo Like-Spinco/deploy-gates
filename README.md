@@ -120,8 +120,10 @@ From `needs` it reads, by job name:
 | `build`, `migrate`, `deploy`, `switch` | `url` | stage link on the card |
 | any | `times` | stage -> seconds JSON, one or more objects; empty values and `Report` are dropped |
 
-A stage the jobs do not give goes in the `times` input. Outputs: `url`, `seconds`,
-`release_version`, `reason`, `state`, for the app's Slack result job. Secrets
+A stage link may also be `outputs.job_url`. A stage the jobs do not give goes in the `times`
+input; a matrix deploy job without outputs passes `deploy-started-at` (Unix time) and its time
+runs until the report starts. `component-version` replaces `needs.build.outputs.sha`. Outputs:
+`url`, `started_at`, `seconds`, `release_version`, `reason`, `state`, for the app's Slack result job. Secrets
 `QA_APP_PRIVATE_KEY`, `ATTLASSIAN_TOKEN`, `SLACK_DEPLOY_TOKEN` come with `secrets: inherit`;
 `vars.QA_APP_CLIENT_ID` is the caller's. To test a branch of this repository, put it in
 `uses:` and in `gates-ref`: a called workflow cannot reach the actions next to it by path.

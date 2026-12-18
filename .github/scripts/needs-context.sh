@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NEEDS (caller's toJSON(needs)) + EXTRA_TIMES -> state, times, links, sha; stage jobs are build, migrate, deploy, switch.
+# NEEDS (caller's toJSON(needs)) + EXTRA_TIMES, DEPLOY_STARTED_AT, NOW -> state, times, links, sha; stage jobs: build, migrate, deploy, switch.
 set -euo pipefail
 
 needs=${NEEDS:-}
@@ -28,13 +28,20 @@ merge_times "$(jq -c --argjson s "$stages" '
 while IFS= read -r raw; do merge_times "$raw"; done < <(jq -r '.[]?.outputs.times // empty | gsub("\n"; " ")' <<<"$needs")
 merge_times "${EXTRA_TIMES:-}"
 
+# A matrix deploy job has no outputs: its time runs from when it started until this job.
+started=${DEPLOY_STARTED_AT:-}
+now=${NOW:-$(date +%s)}
+if [[ "$started" =~ ^[0-9]+$ ]] && [ "$now" -ge "$started" ] && [ "$(jq -r 'has("Deploy")' <<<"$times")" = false ]; then
+  merge_times "{\"Deploy\":$((now - started))}"
+fi
+
 times=$(jq -c 'with_entries(select((.key | ascii_downcase) != "report" and (.value | tostring | test("^[0-9]+$")))
   | .value |= tonumber)' <<<"$times")
 [ "$times" != '{}' ] || times=""
 
 links=$(jq -c --argjson s "$stages" '
-  to_entries | map(select($s[.key] and ((.value.outputs.url // "") | startswith("https://")))
-    | {($s[.key]): .value.outputs.url}) | add // {}' <<<"$needs")
+  to_entries | map((.value.outputs.url // .value.outputs.job_url // "") as $u | select($s[.key] and ($u | startswith("https://")))
+    | {($s[.key]): $u}) | add // {}' <<<"$needs")
 
 sha=$(jq -r '.build.outputs.sha // ""' <<<"$needs")
 [[ "$sha" =~ ^[0-9a-f]{7,40}$ ]] || sha=""
