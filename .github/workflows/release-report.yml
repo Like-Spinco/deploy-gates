@@ -23,6 +23,16 @@ on:
         required: false
         type: string
         default: ""
+      deploy-started-at:
+        description: "Unix time the deploy started, for a deploy job without outputs (matrix): Deploy runs until this job starts"
+        required: false
+        type: string
+        default: ""
+      component-version:
+        description: "Deployed commit when it is not needs.build.outputs.sha"
+        required: false
+        type: string
+        default: ""
       slack-channel:
         description: "Slack channel of the deploy card; empty: no card update"
         required: false
@@ -54,6 +64,9 @@ on:
       url:
         description: "This job's URL, for the Report link on the Slack card"
         value: ${{ jobs.report.outputs.url }}
+      started_at:
+        description: "Unix time this job started: where the deploy time ends"
+        value: ${{ jobs.report.outputs.started_at }}
       seconds:
         description: "How long reporting took"
         value: ${{ jobs.report.outputs.seconds }}
@@ -76,6 +89,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       url: ${{ format('{0}/{1}/actions/runs/{2}/job/{3}', github.server_url, github.repository, github.run_id, job.check_run_id) }}
+      started_at: ${{ steps.start.outputs.at }}
       seconds: ${{ steps.took.outputs.seconds }}
       release_version: ${{ steps.page.outputs.release-version }}
       reason: ${{ steps.page.outputs.reason || (steps.qa-token.outcome != 'success' && 'qa-tests token failed' || '') }}
@@ -99,6 +113,8 @@ jobs:
         env:
           NEEDS: ${{ inputs.needs }}
           EXTRA_TIMES: ${{ inputs.times }}
+          DEPLOY_STARTED_AT: ${{ inputs.deploy-started-at }}
+          NOW: ${{ steps.start.outputs.at }}
         run: bash .deploy-gates/.github/scripts/needs-context.sh
 
       - name: Show release page update in Slack
@@ -147,7 +163,7 @@ jobs:
         continue-on-error: true
         with:
           repo: ${{ inputs.repo }}
-          component-version: ${{ steps.ctx.outputs.sha || github.sha }}
+          component-version: ${{ inputs.component-version || steps.ctx.outputs.sha || github.sha }}
           state: ${{ steps.ctx.outputs.state }}
           run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           actor: ${{ github.actor }}
