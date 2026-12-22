@@ -145,6 +145,7 @@ version:
   runs-on: ubuntu-latest
   permissions:
     contents: write          # creates the tag with the job's github.token
+    pull-requests: read      # finds the PR merged as the commit (release or hotfix)
   steps:
   - id: tag
     uses: Like-Spinco/deploy-gates/.github/actions/version-tag@main

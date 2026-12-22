@@ -17,6 +17,7 @@ Every repository has its own version, a git tag `vMAJOR.MINOR.PATCH`. Rule B, ch
 | When | Set by CI after a **successful** prod deploy, never before or on a failed one |
 | Release | A PR merged into `main` from `dev`, `dev-to-main-*` or `main-YYYY-MM-DD` adds 1 to MINOR, PATCH goes back to 0: `v1.4.2` → `v1.5.0` |
 | Hotfix | A PR from any other branch (`DTL-123-main`, …) adds 1 to PATCH: `v1.4.2` → `v1.4.3`. A deploy with no merged PR behind it counts as a hotfix |
+| Older untagged commit | A manual deploy of an older commit with no tag (code shipped before tagging started) has no merged PR behind it, so it is a hotfix and gets a version above the current one, although the code is older |
 | Same commit again | A commit that already has a version keeps it: a re-run or a rollback gets the tag the commit already has, nothing new is created |
 | Never moved | An existing tag is never overwritten or moved |
 | Start | `v1.0.0`, whatever the branch |
