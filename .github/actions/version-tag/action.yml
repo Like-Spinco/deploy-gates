@@ -1,0 +1,48 @@
+# Composite action. deploy-gates is PUBLIC: no secret lives here, the caller passes its token.
+name: "Version tag"
+description: "Tag a successful prod deploy vMAJOR.MINOR.PATCH by rule B in releases.md; a tagged commit keeps its version."
+
+inputs:
+  sha:
+    description: "Deployed commit, full sha"
+    required: true
+  token:
+    description: "Token with contents: write on the repository (the calling job's github.token)"
+    required: false
+    default: ${{ github.token }}
+  repository:
+    description: "owner/name the tag goes to"
+    required: false
+    default: ${{ github.repository }}
+  branch:
+    description: "Branch that decides release or hotfix; empty: the head branch of the PR merged as this commit"
+    required: false
+    default: ""
+  release-branches:
+    description: "Space-separated globs: a PR from one of them is a release (middle digit), any other a hotfix (last digit)"
+    required: false
+    default: "dev dev-to-main-* main-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
+
+outputs:
+  version:
+    description: "vX.Y.Z of the deployed commit"
+    value: ${{ steps.tag.outputs.version }}
+  created:
+    description: "true: a new tag; false: the commit already had one"
+    value: ${{ steps.tag.outputs.created }}
+  kind:
+    description: "release, hotfix or existing"
+    value: ${{ steps.tag.outputs.kind }}
+
+runs:
+  using: composite
+  steps:
+  - id: tag
+    shell: bash
+    env:
+      SHA: ${{ inputs.sha }}
+      REPOSITORY: ${{ inputs.repository }}
+      GH_TOKEN: ${{ inputs.token }}
+      BRANCH: ${{ inputs.branch }}
+      RELEASE_BRANCHES: ${{ inputs.release-branches }}
+    run: bash "$GITHUB_ACTION_PATH/version-tag.sh"

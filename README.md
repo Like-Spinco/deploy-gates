@@ -36,6 +36,8 @@ of the others, so the deploy gets the image built in attempt 1.
 | `.github/workflows/release-report.yml` | the whole "Release page" job of an app's deploy (reusable workflow) |
 | `.github/actions/report-release` | reports the deploy result to the release page selected from this repository's numeric tags |
 | `.github/actions/slack-card` | one Slack message per release, redrawn at every stage |
+| `.github/actions/version-tag` | tags a successful prod deploy `vX.Y.Z` by the rules in `releases.md` |
+| `releases.md` | release rules: repo versions |
 | `.github/scripts/rerun-job.sh` | re-runs the held job and waits for the result |
 
 Apps use the actions as `Like-Spinco/deploy-gates/.github/actions/<name>@main`.
@@ -127,6 +129,41 @@ runs until the report starts. `component-version` replaces `needs.build.outputs.
 `QA_APP_PRIVATE_KEY`, `ATTLASSIAN_TOKEN`, `SLACK_DEPLOY_TOKEN` come with `secrets: inherit`;
 `vars.QA_APP_CLIENT_ID` is the caller's. To test a branch of this repository, put it in
 `uses:` and in `gates-ref`: a called workflow cannot reach the actions next to it by path.
+
+## Version tag
+
+After a successful prod deploy, tag the deployed commit `vMAJOR.MINOR.PATCH` by rule B
+in [releases.md](releases.md): a PR from `dev`, `dev-to-main-*` or `main-YYYY-MM-DD` is a
+release (MINOR + 1), any other a hotfix (PATCH + 1), the first tag is `v1.0.0`. A commit
+that already has a version keeps it (re-run, rollback). An existing tag is never moved:
+creating it again fails.
+
+```yaml
+version:
+  needs: deploy
+  if: needs.deploy.result == 'success' && needs.deploy.outputs.deployed == 'true'
+  runs-on: ubuntu-latest
+  permissions:
+    contents: write          # creates the tag with the job's github.token
+    pull-requests: read      # finds the PR merged as the commit (release or hotfix)
+  steps:
+  - id: tag
+    uses: Like-Spinco/deploy-gates/.github/actions/version-tag@main
+    continue-on-error: true  # a missing tag never fails a deploy
+    with:
+      sha: ${{ needs.deploy.outputs.sha }}
+```
+
+Run it in the workflow's `concurrency` group so two deploys never read the same last tag.
+Outputs: `version` (`v1.5.0`), `created` (`false` when the commit already had one) and
+`kind` (`release`, `hotfix` or `existing`); the version also goes to the job summary.
+`release-branches` (space-separated globs) and `branch` change how release and hotfix are told.
+
+Run its tests locally with:
+
+```sh
+node --test .github/actions/version-tag/version-tag.test.mjs
+```
 
 ## Release page reports
 
