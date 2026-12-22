@@ -9,11 +9,11 @@ jq -e 'type == "object"' <<<"$needs" >/dev/null 2>&1 || { echo "::warning::needs
 stages='{"build":"Build","migrate":"Migrate","deploy":"Deploy","switch":"Switch"}'
 times='{}'
 
-# One malformed string loses only itself; several objects in one string are merged, like slack-card does.
+# Empty values go before the merge, or a later job's "" wipes an earlier job's time (as slack-card does).
 merge_times() {
   local parsed
   [ -n "$1" ] || return 0
-  if parsed=$(jq -sc 'map(select(type == "object")) | add // {}' <<<"$1" 2>/dev/null); then
+  if parsed=$(jq -sc 'map(select(type == "object") | with_entries(select(.value != "" and .value != null))) | add // {}' <<<"$1" 2>/dev/null); then
     times=$(jq -nc --argjson a "$times" --argjson b "$parsed" '$a + $b')
   else
     echo "::warning::ignored malformed times: ${1:0:80}"

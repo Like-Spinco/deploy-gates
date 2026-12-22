@@ -122,3 +122,12 @@ test('job_url counts as the stage link, like url', () => {
     Switch: 'https://github.com/o/r/actions/runs/1/job/6',
   });
 });
+
+test('an empty stage in a later job does not wipe an earlier job time (platform deploy, then switch)', () => {
+  const c = context({
+    build: job('success', { sha: SHA }),
+    deploy: job('success', { times: '{"Build":"309","Deploy":"71","Switch":""}' }),
+    switch: job('success', { times: '{"Build":"","Deploy":"","Switch":"7"}' }),
+  });
+  assert.deepEqual(JSON.parse(c.times), { Build: 309, Deploy: 71, Switch: 7 });
+});
